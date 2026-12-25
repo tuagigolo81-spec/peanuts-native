@@ -83,18 +83,29 @@ typedef struct { int pressed; } vktl_psi;   // carried between limit updates: th
 // Enter pressure at hold; leave it under ease, and only with some RAM actually free again (the reserve in force plus 256 MiB), so a cache that gave RAM back is not eased
 // into a system that has none. The band between the two marks is what damps the cycle: some avg10 is a 10 s average, so leaving it takes tens of seconds and the cache's own
 // regrowth has that long to prove it is harmless. psi < 0 (not known) holds the state it had
+// PSI can stay at 0 on devices whose kernel reports no stalls while MemAvailable is already below
+// the cache's ordinary reserve. Treat that independently observable condition as critical pressure.
+static inline int vktl_ram_critical(uint64_t mem_total, uint64_t mem_avail, const vktl_cfg *c) {
+    return mem_total && mem_avail && mem_avail < vktl_reserve(mem_total, c, 0);
+}
 static inline int vktl_psi_update(vktl_psi *s, const vktl_cfg *c, double psi, uint64_t mem_total, uint64_t mem_avail) {
     if (!c->psi) { s->pressed = 0; return 0; }
-    if (psi < 0) return s->pressed;
-    if (!s->pressed) { if (psi >= c->hold) s->pressed = 1; return s->pressed; }
-    if (psi < c->ease && mem_avail >= vktl_reserve(mem_total, c, 0) + 256 * VKTL_MIB) s->pressed = 0;
+    if (!s->pressed) {
+        if ((psi >= 0 && psi >= c->hold) || vktl_ram_critical(mem_total, mem_avail, c)) s->pressed = 1;
+        return s->pressed;
+    }
+    if (psi >= 0 && psi < c->ease && mem_avail >= vktl_reserve(mem_total, c, 0) + 256 * VKTL_MIB) s->pressed = 0;
     return s->pressed;
+}
+// The shrink door also opens on critically low MemAvailable, even if PSI does not report stalls.
+static inline int vktl_shrink_active(const vktl_in *in, const vktl_cfg *c, int pressed) {
+    return c->psi && pressed && ((in->psi_some10 >= c->shrink) || vktl_ram_critical(in->mem_total, in->mem_avail, c));
 }
 // The pressure term: past the shrink mark the cache gives back an eighth of what is not the working set at each update, so the images the scene is using (and would upload
 // again at once) always stay. Growth needs no term of its own: entering pressure is what raises the reserve, which is the RAM rule's own cap on growth (vktl_reserve).
 // Never under the floor
 static inline uint64_t vktl_pressure_limit(uint64_t lim, const vktl_in *in, const vktl_cfg *c, int pressed) {
-    if (!pressed || in->psi_some10 < c->shrink || in->img_bytes <= in->ws_bytes) return lim;
+    if (!vktl_shrink_active(in, c, pressed) || in->img_bytes <= in->ws_bytes) return lim;
     uint64_t l = in->img_bytes - (in->img_bytes - in->ws_bytes) / VKTL_PSI_STEP;
     if (l < lim) lim = l;
     return lim < VKTL_FLOOR ? VKTL_FLOOR : lim;
