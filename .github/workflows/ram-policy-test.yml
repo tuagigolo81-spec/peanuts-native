@@ -1,0 +1,30 @@
+name: Android texture memory policy test
+
+on:
+  push:
+    branches:
+      - "fix/**"
+    paths:
+      - "dm/gfx/vk_android/vka_texlimit.h"
+      - "dm/host/tests/t_android_texlimit.c"
+      - ".github/workflows/ram-policy-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  texture-memory-policy:
+    runs-on: macos-15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Compile texture memory policy test
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra \
+            dm/host/tests/t_android_texlimit.c \
+            -o /tmp/t_android_texlimit
+
+      - name: Run texture memory policy test
+        run: /tmp/t_android_texlimit
