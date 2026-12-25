@@ -2407,7 +2407,7 @@ static void img_limit_update(uint64_t cur_frame) {   // caller holds g_tmu
     uint64_t lim = env > 0 ? (uint64_t)env << 20 : vktl_limit(&in, &cfg, pressed), old = g_img_lim;
     // The state vktl_pressure_limit gives RAM back in, and so the one vktl_evictable may take a GPU-written image in: the policy's own shrink mark, not a literal. With the
     // pressure term off there is no such state, so the gate stays shut, as the build before this rule had it
-    g_psi_shrink = env <= 0 && cfg.psi == 1 && pressed && in.psi_some10 >= cfg.shrink;
+    g_psi_shrink = env <= 0 && vktl_shrink_active(&in, &cfg, pressed);
     atomic_store_explicit(&g_psi_pub, pressed, memory_order_relaxed);
     if (pressed != was) {
         static _Atomic int np;
