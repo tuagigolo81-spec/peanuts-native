@@ -173,6 +173,8 @@ int main(void) {
     vktl_in emergency = {.mem_total = 5 * GIB, .mem_avail = 112 * MIB, .img_bytes = 1700 * MIB, .ws_bytes = 500 * MIB, .psi_some10 = 0.0};
     CHECK(vktl_shrink_active(&emergency, &fix, 1), "critical RAM opens the shrink door without PSI stalls");
     CHECK(vktl_limit(&emergency, &fix, 1) == 1700 * MIB - (1700 * MIB - 500 * MIB) / VKTL_PSI_STEP, "critical RAM shrinks only the non-working-set share");
+    CHECK(vktl_gpu_allow(vktl_shrink_active(&emergency, &fix, 1), 1, 300, 300, 3), "critical RAM may evict a repeatedly redrawn GPU image");
+    CHECK(!vktl_gpu_allow(vktl_shrink_active(&emergency, &fix, 1), 1, 300, 10, 1), "critical RAM still protects a GPU image drawn only once");
     // the ease condition is the reserve in force plus 256 MiB: with a pinned reserve, that one (800 + 256 = 1,056 MiB here), not the 32nd's 768
     st.pressed = 1; CHECK(vktl_psi_update(&st, &pin, 2.0, 11 * GIB, 1000 * MIB) == 1 && vktl_psi_update(&st, &pin, 2.0, 11 * GIB, 1056 * MIB) == 0, "a pinned reserve is the ease mark's reserve");
     st.pressed = 0;
