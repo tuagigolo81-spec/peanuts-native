@@ -1,0 +1,47 @@
+name: Android arm64 native host build
+
+on:
+  push:
+    branches: ["fix/**"]
+    paths:
+      - "dm/host/**"
+      - "dm/gfx/**"
+      - "dm/peanuts/**"
+      - "dm/third_party/**"
+      - "android/host/**"
+      - ".github/workflows/android-native-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK and CMake
+        run: |
+          sdkmanager "ndk;28.2.13676358" "cmake;3.31.6"
+          echo "$ANDROID_HOME/cmake/3.31.6/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/ndk/28.2.13676358" > "$RUNNER_TEMP/ndk-path"
+
+      - name: Configure arm64-v8a generic host
+        run: |
+          NDK="$(cat "$RUNNER_TEMP/ndk-path")"
+          cmake -S android/host -B build/android-arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=33 \
+            -DNX_GENERIC_HOST=ON \
+            -DNX_LSFG=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile native host
+        run: cmake --build build/android-arm64 --target nxhost -j2
