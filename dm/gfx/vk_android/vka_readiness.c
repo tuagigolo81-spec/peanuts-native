@@ -49,10 +49,21 @@ static const struct { const char *name; VkFormat f; } k_sparse_fmt[] = {
 static int placed_memory_probe(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, VkPhysicalDevice pd, int map2_ext, int fd_ext, int advertised, outbuf *o, int *fd_alias) {
 #define I(f) PFN_##f f = (PFN_##f)gipa(inst, #f);
     I(vkCreateDevice) I(vkGetDeviceProcAddr) I(vkGetPhysicalDeviceMemoryProperties)
-    I(vkGetPhysicalDeviceFeatures2)
+    I(vkGetPhysicalDeviceFeatures2) I(vkGetPhysicalDeviceQueueFamilyProperties)
 #undef I
-    if (!vkCreateDevice || !vkGetDeviceProcAddr || !vkGetPhysicalDeviceMemoryProperties) { put(o, "memory.placedUsable=0\nmemory.placedProbe=missing device entry points\n"); return 0; }   // PEANUTS
-    float prio = 1; VkDeviceQueueCreateInfo q = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = 0, .queueCount = 1, .pQueuePriorities = &prio};
+    if (!vkCreateDevice || !vkGetDeviceProcAddr || !vkGetPhysicalDeviceMemoryProperties || !vkGetPhysicalDeviceQueueFamilyProperties) { put(o, "memory.placedUsable=0\nmemory.placedProbe=missing device entry points\n"); return 0; }   // PEANUTS
+    // Match vka_dev.c exactly: create the probe device on the first graphics+compute queue family, not blindly family 0.
+    uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, NULL);
+    VkQueueFamilyProperties *qp = calloc(nq ? nq : 1, sizeof *qp);
+    if (!qp) { put(o, "memory.placedUsable=0\nmemory.placedProbe=queue allocation failed\n"); return 0; }
+    vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qp);
+    uint32_t qf = UINT32_MAX;
+    for (uint32_t i = 0; i < nq && qf == UINT32_MAX; i++)
+        if ((qp[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) qf = i;
+    free(qp);
+    if (qf == UINT32_MAX) { put(o, "memory.placedUsable=0\nmemory.placedProbe=no graphics+compute queue family\n"); return 0; }
+    put(o, "placed.probe.queueFamily=%u\n", qf);
+    float prio = 1; VkDeviceQueueCreateInfo q = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = qf, .queueCount = 1, .pQueuePriorities = &prio};
     const char *exts[3]; uint32_t next = 0;   // PEANUTS: enable placed maps when advertised
     if (map2_ext) exts[next++] = VK_KHR_MAP_MEMORY_2_EXTENSION_NAME;
     if (fd_ext) exts[next++] = VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME;
