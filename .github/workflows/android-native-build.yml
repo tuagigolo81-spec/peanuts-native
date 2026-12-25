@@ -1,4 +1,4 @@
-name: Android arm64 native host build
+name: Android arm64 MotoGP 25 native host build
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
       - "dm/gfx/**"
       - "dm/peanuts/**"
       - "dm/third_party/**"
+      - "dm/games/01006C7021024000/**"
       - "android/host/**"
       - ".github/workflows/android-native-build.yml"
   workflow_dispatch:
@@ -16,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  android-arm64:
+  android-arm64-motogp25:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -42,16 +43,16 @@ jobs:
           echo "$SDK/cmake/3.31.6/bin" >> "$GITHUB_PATH"
           echo "$SDK/ndk/28.2.13676358" > "$RUNNER_TEMP/ndk-path"
 
-      - name: Configure arm64-v8a generic host
+      - name: Configure MotoGP 25 arm64-v8a host
         run: |
           NDK="$(cat "$RUNNER_TEMP/ndk-path")"
           cmake -S android/host -B build/android-arm64 -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=33 \
-            -DNX_GENERIC_HOST=ON \
+            -DNX_GAMES=01006C7021024000 \
             -DNX_LSFG=OFF \
             -DCMAKE_BUILD_TYPE=Release
 
-      - name: Compile native host
-        run: cmake --build build/android-arm64 --target nxhost -j2
+      - name: Compile MotoGP 25 native host
+        run: cmake --build build/android-arm64 --target nxhost_01006C7021024000 -j2
