@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   texture-memory-policy:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
