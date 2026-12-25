@@ -59,7 +59,7 @@ static void sim_run(const sim *s, sim_out *o) {
         }
         // vka_tex_prune_locked: the shipped policy has no working-set image among its candidates, and no guard under a pinned limit
         // vka_tex.c g_psi_shrink: only a policy pressed past its shrink mark may take a GPU-written image; v0.3.1 had no such gate
-        int allow_gpu = s->old_rule ? 1 : s->cfg.psi == 1 && st.pressed && s->psi >= s->cfg.shrink;
+        int allow_gpu = s->old_rule ? 1 : vktl_shrink_active(&(vktl_in){.mem_total=s->mem_total, .mem_avail=avail, .img_bytes=bytes, .ws_bytes=ws, .psi_some10=s->psi}, &s->cfg, st.pressed);
         for (int k = 0; k < s->use; k++) {
             int id = (int)((f * (uint64_t)s->adv + (uint64_t)k) % (uint64_t)s->n);
             if (!im[id].live) {   // a miss: over the limit, prune down to the target first (once a frame)
@@ -168,6 +168,11 @@ int main(void) {
     CHECK(vktl_psi_update(&st, &fix, -1.0, 11 * GIB, 0) == 0, "pressure not known: the state stays");
     st.pressed = 1; CHECK(vktl_psi_update(&st, &fix, -1.0, 11 * GIB, 0) == 1, "pressure not known: the state stays (pressed)");
     st.pressed = 0; CHECK(vktl_psi_update(&st, &off, 40.0, 11 * GIB, 4 * GIB) == 0, "DM_VK_IMG_PSI=0 never presses");
+    st.pressed = 0; CHECK(vktl_psi_update(&st, &fix, 0.0, 5 * GIB, 112 * MIB) == 1, "critical MemAvailable presses even when PSI is zero");
+    CHECK(vktl_ram_critical(5 * GIB, 112 * MIB, &fix), "112 MiB is below the ordinary 512 MiB reserve");
+    vktl_in emergency = {.mem_total = 5 * GIB, .mem_avail = 112 * MIB, .img_bytes = 1700 * MIB, .ws_bytes = 500 * MIB, .psi_some10 = 0.0};
+    CHECK(vktl_shrink_active(&emergency, &fix, 1), "critical RAM opens the shrink door without PSI stalls");
+    CHECK(vktl_limit(&emergency, &fix, 1) == 1700 * MIB - (1700 * MIB - 500 * MIB) / VKTL_PSI_STEP, "critical RAM shrinks only the non-working-set share");
     // the ease condition is the reserve in force plus 256 MiB: with a pinned reserve, that one (800 + 256 = 1,056 MiB here), not the 32nd's 768
     st.pressed = 1; CHECK(vktl_psi_update(&st, &pin, 2.0, 11 * GIB, 1000 * MIB) == 1 && vktl_psi_update(&st, &pin, 2.0, 11 * GIB, 1056 * MIB) == 0, "a pinned reserve is the ease mark's reserve");
     st.pressed = 0;
