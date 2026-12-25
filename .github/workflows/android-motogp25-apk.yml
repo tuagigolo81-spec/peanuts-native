@@ -6,8 +6,8 @@ on:
     paths:
       - "dm/**"
       - "android/**"
-      - "scripts/**"
       - "peanuts/**"
+      - "scripts/**"
       - ".github/workflows/android-motogp25-apk.yml"
   workflow_dispatch:
 
@@ -34,9 +34,9 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Build on-device packer stage
+      - name: Build complete on-device packer stage
         run: |
-          zsh android/ondevice/build.sh "$RUNNER_TEMP/nxnative-pack"
+          zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/nxnative-pack"
 
       - name: Configure Android SDK path
         run: |
