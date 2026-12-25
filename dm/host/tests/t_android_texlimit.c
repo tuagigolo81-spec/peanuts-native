@@ -48,9 +48,9 @@ static void sim_run(const sim *s, sim_out *o) {
     uint64_t bytes = 0, lim = 0, lim_frame = 0, ws = 0, dry = 0; vktl_psi st = {0};   // (dry: this frame had nothing left to evict, as vka_tex_prune_locked's g_prune_dry)
     memset(o, 0, sizeof *o);
     for (uint64_t f = 1; f <= (uint64_t)s->frames; f++) {
+        uint64_t avail = s->avail0 > bytes ? s->avail0 - bytes : 0;
         int pressed = st.pressed;
         if (!lim || f >= lim_frame + (uint64_t)(pressed ? 15 : 60)) {   // img_limit_update
-            uint64_t avail = s->avail0 > bytes ? s->avail0 - bytes : 0;
             ws = 0; for (int i = 0; i < s->n; i++) if (im[i].live && im[i].last && f - im[i].last <= VKTL_WS_FRAMES) ws += s->each;
             vktl_in in = {.mem_total = s->mem_total, .mem_avail = avail, .img_bytes = bytes, .ws_bytes = ws, .psi_some10 = s->psi};
             if (s->old_rule) { pressed = s->psi >= 5.0; lim = limit_031(&in); }
